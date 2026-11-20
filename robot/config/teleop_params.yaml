@@ -1,0 +1,49 @@
+# Parameters for the three exoskeleton nodes.
+# Values are the defaults that OArm-Exoskeleton v3.0 passed through its launch files
+# (websocket_teleoperator / exo_retargeting / exoskeleton_bridge .launch.py and
+# oarm7dof_teleop.sh). The web console overrides the ones it exposes as launch
+# options (port, gripper scale, joint multipliers, gripper reverse, CAN interfaces).
+
+websocket_teleoperator:
+  ros__parameters:
+    # Only the console on this machine connects, so do not listen on the LAN.
+    websocket_host: "127.0.0.1"
+    websocket_port: 19191
+    joint_command_topic: /exo/joint_command
+    gamepad_keys_topic: /exo/gamepad_keys
+    enable_left_arm: true
+    enable_right_arm: true
+    enable_left_joystick: true
+    enable_right_joystick: true
+    enable_vehicle_control: true
+
+exo_retargeting_node:
+  ros__parameters:
+    # Loads nodes/config/retargeting_oarm7dof.yaml. (v3.0 passed "7DOF-OArm",
+    # which looks for a file that does not exist.)
+    robot_type: oarm7dof
+    enable_left_arm_retargeting: true
+    enable_right_arm_retargeting: true
+
+exoskeleton_bridge_node:
+  ros__parameters:
+    gripper_scaling_factor: 0.05
+    left_joint_multipliers: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    right_joint_multipliers: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    left_gripper_reverse: false
+    right_gripper_reverse: false
+    control_rate_hz: 100.0
+    joint_smoothing_alpha: 0.45
+    joint_max_delta_per_sec: 1.8
+    gripper_smoothing_alpha: 0.70
+    gripper_max_delta_per_sec: 0.800
+    gripper_min_position_m: 0.0
+    gripper_max_position_m: 0.044
+    gripper_close_extra_m: 0.0
+    enable_boot_homing: true
+    boot_homing_duration_sec: 3.0
+    boot_homing_arm_target: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    boot_homing_gripper_target: 0.044
+    # Read-only CAN listeners for the gripper torque cap.
+    right_can_interface: can0
+    left_can_interface: can1

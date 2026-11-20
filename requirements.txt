@@ -1,0 +1,12 @@
+# OArm Teleop console.
+# run.sh installs these into ./.venv automatically on first run.
+# Do NOT install them with `pip install --user`: that mixes them into ~/.local,
+# where other tools (lerobot, leLab) keep their own pinned versions.
+fastapi>=0.110
+uvicorn>=0.29
+websockets>=13.0
+pyserial>=3.5
+opencv-python-headless>=4.8
+psutil>=5.9
+numpy
+pyyaml

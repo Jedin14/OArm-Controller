@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+robot/build/
+robot/install/
+robot/log/
+robot/run/

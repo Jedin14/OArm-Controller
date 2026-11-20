@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Run qnbot_teleoperator.exoskeleton_bridge_node straight from this folder (no colcon / setuptools install)."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from qnbot_teleoperator.exoskeleton_bridge_node import main  # noqa: E402
+
+main()
