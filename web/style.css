@@ -442,6 +442,8 @@ select.input {
 .track .tick.lag { background: var(--orange); opacity: 1; }
 .track.grip::before { display: none; }
 .track.grip .fill { left: 0; width: 100%; background: var(--green-dot); }
+.linkbox { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r-m); background: var(--fill-2); }
+.stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 0; padding-top: 0; }
 .toolbar-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r-m); background: var(--fill-2); }
 .tool-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tool-title { font-size: 0.78125rem; font-weight: 600; color: var(--text-2); white-space: nowrap; }

@@ -31,6 +31,7 @@ def _defaults() -> dict[str, Any]:
             "invert_left_j6_j7": False,
             "reverse_left_grip": False,
             "ws_port": 19191,
+            "joint_speed": 1.8,       # bridge slew limit, rad/s (capped at 1.0 when operated remotely)
         },
         "robot": {
             "left_tool": "gripper",   # "gripper" or "vacuum" (rod + suction cup, ESP32 relay)

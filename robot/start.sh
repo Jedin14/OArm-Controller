@@ -7,7 +7,7 @@
 #   ./start.sh --real --waveshare          # also configure CAN-FD on Waveshare USB-CAN-FD
 #
 # Options: --right-can IF --left-can IF --can-bitrate N --can-data-bitrate N
-#          --ws-port N --gripper-scale F --invert-left-j6-j7 --reverse-left-grip
+#          --ws-port N --gripper-scale F --joint-speed RAD_S --invert-left-j6-j7 --reverse-left-grip
 
 set -eo pipefail
 
@@ -17,7 +17,7 @@ ROS_DISTRO="${ROS_DISTRO:-humble}"
 MODE="sim"; WAVESHARE="false"; RIGHT_CAN="can0"; LEFT_CAN="can1"
 CAN_BITRATE="1000000"; CAN_DATA_BITRATE="5000000"; WS_PORT="19191"; GRIPPER_SCALE="0.05"
 LEFT_MULT="[1.0,1.0,1.0,1.0,1.0,1.0,1.0]"; RIGHT_MULT="[1.0,1.0,1.0,1.0,1.0,1.0,1.0]"
-LEFT_REV="false"; RIGHT_REV="false"
+LEFT_REV="false"; RIGHT_REV="false"; JOINT_SPEED="1.8"
 
 log() { echo "[start] $*"; }
 err() { echo "[start] ERROR: $*" >&2; }
@@ -33,6 +33,7 @@ while [[ $# -gt 0 ]]; do
         --can-data-bitrate) CAN_DATA_BITRATE="${2:?}"; shift ;;
         --ws-port) WS_PORT="${2:?}"; shift ;;
         --gripper-scale) GRIPPER_SCALE="${2:?}"; shift ;;
+        --joint-speed) JOINT_SPEED="${2:?}"; shift ;;
         --invert-left-j6-j7) LEFT_MULT="[1.0,1.0,1.0,1.0,1.0,-1.0,-1.0]" ;;
         --reverse-left-grip) LEFT_REV="true" ;;
         *) err "Unknown option: $1"; exit 2 ;;
@@ -101,6 +102,6 @@ log "Exoskeleton data on ws://127.0.0.1:$WS_PORT"
 
 exec ros2 launch "$HERE/teleop.launch.py" \
     mode:="$MODE" right_can:="$RIGHT_CAN" left_can:="$LEFT_CAN" can_fd:=true \
-    ws_port:="$WS_PORT" gripper_scale:="$GRIPPER_SCALE" \
+    ws_port:="$WS_PORT" gripper_scale:="$GRIPPER_SCALE" joint_speed:="$JOINT_SPEED" \
     left_multipliers:="$LEFT_MULT" right_multipliers:="$RIGHT_MULT" \
     left_gripper_reverse:="$LEFT_REV" right_gripper_reverse:="$RIGHT_REV"

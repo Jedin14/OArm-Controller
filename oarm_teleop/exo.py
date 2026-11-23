@@ -378,6 +378,15 @@ class ExoHub:
         self.vacuum = None                   # VacuumLink, set by the server
         self._trigger_pulled: bool | None = None
 
+        # "usb": the exoskeleton is on this PC. "remote": frames arrive by UDP from
+        # the operator PC (robot role); the gate, watchdog and vacuum logic are the same.
+        self.source = "usb"
+        self.remote_link = None              # remote.RobotLink in the robot role
+        self.frame_sink = None               # operator role: remote.OperatorLink.push
+        self.stalled = False
+        self._wd_error = False
+        self._wd_error_at = 0.0
+
     def attach(self, loop: asyncio.AbstractEventLoop) -> None:
         self.loop = loop
         self._queue = asyncio.Queue(maxsize=4)
@@ -432,6 +441,8 @@ class ExoHub:
         """Called on the event loop for every frame read from USB."""
         self.rx.hit()
         self.last_rx = time.monotonic()
+        if self.frame_sink is not None:      # operator role: straight to the robot PC
+            self.frame_sink(frame)
         self.latest = frame
         self.latest_ts = ts
         if not self.forwarding or self._queue is None:
@@ -474,12 +485,47 @@ class ExoHub:
         self._trigger_pulled = None
         self.cfg.update({"robot": {"left_tool": tool}})
 
+    # ---------------- watchdog ----------------
+
+    HOLD_S = 0.3     # no fresh frame for this long: the arms are holding ("stalled")
+    STOP_S = 1.0     # ... for this long: forwarding stops; Start is needed again
+
+    def watchdog(self) -> str | None:
+        """Called ~30 Hz. Returns a reason when forwarding must stop."""
+        now = time.monotonic()
+        if not self.forwarding:
+            self.stalled = False
+            # Once data has been flowing again for 2 s, the "link lost" note has done its job.
+            if self._wd_error and self.last_rx and now - self.last_rx < 0.3 and self.rx.hz > 20 \
+                    and now - self._wd_error_at > 2.0:
+                self._wd_error = False
+                self.last_error = ""
+            return None
+        age = now - max(self.last_rx, self.forward_started_at)
+        self.stalled = age > self.HOLD_S
+        if age > self.STOP_S:
+            self._wd_error, self._wd_error_at = True, now
+            if self.source == "remote":
+                return "No exoskeleton data from the operator PC for 1 s — forwarding stopped, the arms hold. " \
+                       "Press Start when the link is back."
+            return "Exoskeleton data stopped for 1 s — forwarding stopped, the arms hold."
+        return None
+
     # ---------------- gate ----------------
 
     async def start_forwarding(self) -> None:
         async with self._gate_lock:
             if self.forwarding:
                 return
+            if not self.last_rx or time.monotonic() - self.last_rx > 0.5:
+                raise RuntimeError("No exoskeleton data — " + (
+                    "is the operator PC connected and sending?" if self.source == "remote"
+                    else "connect the exoskeleton first."))
+            if self.source == "remote" and self.remote_link is not None:
+                from .remote import link_problem
+                problem = link_problem(self.remote_link.snapshot())
+                if problem:
+                    raise RuntimeError(f"Remote link not good enough for teleop: {problem}")
             self.target = self.cfg.teleop_target()
             try:
                 ws = await asyncio.wait_for(
@@ -551,6 +597,8 @@ class ExoHub:
                     "hz": self.rx.hz,
                     "resync": self.reader.sync.resync_bytes if self.reader else 0},
             "rx_hz": self.rx.hz,
+            "source": self.source,
+            "stalled": self.stalled,
             "streaming": not stale,
             "forwarding": self.forwarding,
             "forward_for": round(now - self.forward_started_at, 1) if self.forwarding else 0,

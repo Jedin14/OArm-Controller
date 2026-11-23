@@ -24,6 +24,7 @@ except Exception:
     pass
 
 from .exo import Rate  # noqa: E402
+from .video import H264Stream  # noqa: E402
 from .procs import device_holders
 
 log = logging.getLogger("oarm_teleop.cameras")
@@ -191,6 +192,7 @@ class Camera:
         self.error = ""
         self.actual = (0, 0)
         self.suggest: dict | None = None    # e.g. the colour stream when a depth node was picked
+        self.h264 = H264Stream(spec["name"])  # remote viewers (operator PC); idle otherwise
         self.rate = Rate()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -306,6 +308,8 @@ class Camera:
                         frame = cv2.rotate(frame, ROTATIONS[r])
                     if self.spec["mirror"]:
                         frame = cv2.flip(frame, 1)
+                    if self.h264.active:
+                        self.h264.encode(frame)
                     ok, buf = cv2.imencode(".jpg", frame, quality)
                     if not ok:
                         continue

@@ -5,6 +5,8 @@
 #   ./run.sh                     # http://127.0.0.1:8100 (this machine only)
 #   ./run.sh --host 0.0.0.0      # reachable from the LAN (tablet, remote HMI PC)
 #   ./run.sh --port 8200
+#   ./run.sh --remote                        # ROBOT PC, exoskeleton on another PC (over Tailscale)
+#   ./run.sh --operator ROBOT --token CODE   # OPERATOR PC: exoskeleton here, robot at ROBOT
 #
 # Self-contained: Python packages live in ./.venv (created on first run), never in
 # ~/.local or the system, so this cannot disturb lerobot / leLab or anything else.
@@ -26,12 +28,12 @@ unset PYTHONPATH AMENT_PREFIX_PATH CMAKE_PREFIX_PATH COLCON_PREFIX_PATH ROS_PACK
 if [[ -f "/opt/ros/$ROS_DISTRO/setup.bash" ]]; then
     # shellcheck source=/dev/null
     source "/opt/ros/$ROS_DISTRO/setup.bash"
-else
+elif [[ " $* " != *" --operator"* ]]; then
     log "ROS 2 $ROS_DISTRO not found — the arm panel will be unavailable." >&2
 fi
 
 deps_ok() {
-    "$VENV/bin/python" -c "import fastapi, uvicorn, serial, cv2, websockets, psutil" 2>/dev/null
+    "$VENV/bin/python" -c "import fastapi, uvicorn, serial, cv2, websockets, psutil, httpx, av" 2>/dev/null
 }
 
 if [[ ! -x "$VENV/bin/python" ]]; then
@@ -45,9 +47,13 @@ if ! deps_ok; then
     deps_ok || { log "Package install failed — see the pip output above." >&2; exit 1; }
 fi
 
+OPERATOR="false"
+for a in "$@"; do [[ "$a" == "--operator" || "$a" == --operator=* ]] && OPERATOR="true"; done
+
 # The robot stack (OpenArm driver + exoskeleton nodes) lives in ./robot.
-# Build its C++ parts once; the page can also rebuild it.
-if [[ ! -f "$HERE/robot/install/setup.bash" ]]; then
+# Build its C++ parts once; the page can also rebuild it. An operator PC drives
+# a robot elsewhere and needs neither ROS nor this build.
+if [[ "$OPERATOR" == "false" && ! -f "$HERE/robot/install/setup.bash" ]]; then
     log "First run: building the robot stack (robot/build.sh) ..."
     if ! bash "$HERE/robot/build.sh"; then
         log "Robot stack build failed — the console will still start; use Build in the page to retry." >&2

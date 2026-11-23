@@ -60,6 +60,14 @@ def build_args(o: dict) -> list[str]:
         if v < 0 or (key == "ws_port" and not 1024 <= v <= 65535):
             raise ValueError(f"Out-of-range value for {key}: {v}")
         args += [flag, str(v)]
+    if o.get("joint_speed") is not None:
+        try:
+            js = float(o["joint_speed"])
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"Invalid joint speed: {o['joint_speed']!r}") from e
+        if not 0.1 <= js <= 3.0:
+            raise ValueError("Joint speed must be 0.1–3.0 rad/s.")
+        args += ["--joint-speed", f"{js:.2f}"]   # always a float: the bridge declares a double
     if o.get("invert_left_j6_j7"):
         args.append("--invert-left-j6-j7")
     if o.get("reverse_left_grip"):

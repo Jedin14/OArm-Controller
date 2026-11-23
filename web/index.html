@@ -46,6 +46,7 @@
       <button class="pill" id="pillExo" data-target="cardExo"><i class="dot"></i><span class="pill-k">Exo</span><span class="pill-v">—</span></button>
       <button class="pill" id="pillTeleop" data-target="cardExo"><i class="dot"></i><span class="pill-k">Teleop</span><span class="pill-v">—</span></button>
       <button class="pill" id="pillRobot" data-target="cardArms"><i class="dot"></i><span class="pill-k">Robot</span><span class="pill-v">—</span></button>
+      <button class="pill" id="pillLink" data-target="cardExo" hidden><i class="dot"></i><span class="pill-k">Link</span><span class="pill-v">—</span></button>
     </nav>
     <div class="toolbar-actions">
       <button class="icon-btn" id="btnSettings" title="Settings" aria-label="Settings"><svg><use href="#i-settings"/></svg></button>
@@ -58,6 +59,10 @@
     </div>
   </header>
 
+  <div id="robotBanner" class="conn-banner" role="alert" hidden>
+    <strong>Robot PC unreachable.</strong>
+    <span id="robotBannerText">The robot holds and then stops on its own. Teleop resumes only after you press Start again.</span>
+  </div>
   <div id="connBanner" class="conn-banner" role="alert" hidden>
     <strong>Lost connection to the OArm Teleop server.</strong>
     <span>Stop from here is unavailable — use the hardware E-stop or push the exoskeleton switches down.</span>
@@ -137,6 +142,20 @@
           </div>
         </div>
         <p class="gate" id="gateNote">—</p>
+
+        <div class="linkbox" id="linkBox" hidden>
+          <div class="tool-head">
+            <span class="tool-title" id="linkTitle">Robot link</span>
+            <span class="chip" id="linkGrade">—</span>
+          </div>
+          <dl class="stats stats-4">
+            <div><dt>Round trip</dt><dd id="lkRtt">—</dd></div>
+            <div><dt>Jitter</dt><dd id="lkJit">—</dd></div>
+            <div><dt>Loss</dt><dd id="lkLoss">—</dd></div>
+            <div><dt id="lkRxK">At robot</dt><dd id="lkRx">—</dd></div>
+          </dl>
+          <p class="tool-note" id="linkNote"></p>
+        </div>
 
         <dl class="stats">
           <div><dt>In</dt><dd id="stIn">0 Hz</dd></div>

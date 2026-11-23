@@ -355,6 +355,8 @@ function renderPills() {
   else if (phase === 'external') setPill('#pillPipeline', 'ok', 'External');
   else if (phase === 'exited') setPill('#pillPipeline', 'err', 'Exited');
   else if (phase === 'building') setPill('#pillPipeline', 'busy', 'Building');
+  else if (phase === 'foreign') setPill('#pillPipeline', 'warn', 'Other stack');
+  else if (phase === 'unreachable') setPill('#pillPipeline', '', '—');
   else if (phase === 'build_failed') setPill('#pillPipeline', 'err', 'Build failed');
   else setPill('#pillPipeline', '', 'Off');
 
@@ -366,7 +368,8 @@ function renderPills() {
   else if (p.ws_listening) setPill('#pillTeleop', 'ok', 'Ready');
   else setPill('#pillTeleop', '', 'Offline');
 
-  if (!r.available) setPill('#pillRobot', 'warn', 'No ROS');
+  renderLinkPill();
+  if (!r.available) setPill('#pillRobot', 'warn', S.role === 'operator' && !S.link?.robot_connected ? 'Offline' : 'No ROS');
   else if (r.streaming) setPill('#pillRobot', 'ok', fmtHz(r.js_hz));
   else setPill('#pillRobot', '', 'No state');
 }
@@ -386,7 +389,8 @@ let masterBusy = false, lastSpaceAt = 0;
 
 function renderMaster() {
   const live = !!(S && S.exo.forwarding);
-  const state = !wsOpen ? 'off' : masterBusy ? 'busy' : live ? 'live' : 'idle';
+  const robotGone = S && S.role === 'operator' && !S.link?.robot_connected;
+  const state = !wsOpen || (robotGone && !live) ? 'off' : masterBusy ? 'busy' : live ? 'live' : 'idle';
   if (master.dataset.state !== state) {
     master.dataset.state = state;
     $('use', master).setAttribute('href', live ? '#i-stop' : '#i-play');
@@ -474,6 +478,62 @@ $('#btnUsb').addEventListener('click', (ev) => {
   else act(btn, () => api('POST', '/api/exo/connect', { port: $('#selPort').value }), 'Exoskeleton connected.');
 });
 
+// ---------------------------------------------------------------------------
+// Remote operation: link quality (operator PC <-> robot PC)
+// ---------------------------------------------------------------------------
+const LINK_LIMITS = { rtt: 150, jitter: 40, loss: 2 };
+function gradeLink(rtt, jitter, loss, up) {
+  if (!up) return ['err', 'Down'];
+  if (rtt > LINK_LIMITS.rtt || jitter > LINK_LIMITS.jitter || loss > LINK_LIMITS.loss) return ['err', 'Too poor'];
+  if (rtt > 60 || jitter > 15 || loss > 0.5) return ['warn', 'Usable'];
+  return ['ok', 'Good'];
+}
+function linkNumbers() {
+  if (S.role === 'operator') {
+    const l = S.link || {}, rs = l.robot_side || {};
+    return { up: !!(l.robot_reachable && l.robot_connected), rtt: l.rtt_ms || 0, jitter: l.jitter_ms || 0,
+      loss: Math.max(l.ping_loss_pct || 0, rs.loss_pct || 0), rx: rs.rx_hz, age: rs.frame_age_ms };
+  }
+  if (S.role === 'robot') {
+    const r = S.remote || {};
+    return { up: !!r.connected, rtt: r.rtt_ms || 0, jitter: r.jitter_ms || 0, loss: r.loss_pct || 0, rx: r.rx_hz, age: r.frame_age_ms, peer: r.peer };
+  }
+  return null;
+}
+function renderLinkPill() {
+  const pill = $('#pillLink');
+  const n = linkNumbers();
+  pill.hidden = !n;
+  if (!n) return;
+  const [tone, word] = gradeLink(n.rtt, n.jitter, n.loss, n.up);
+  setPill('#pillLink', tone, n.up ? `${Math.round(n.rtt)} ms` : word);
+  $('#robotBanner').hidden = !(S.role === 'operator' && !S.link?.robot_connected && wsOpen);
+  if (S.role === 'operator' && S.link?.robot_error) $('#robotBannerText').textContent =
+    `${S.link.robot_host}: ${S.link.robot_error}. The robot holds and then stops on its own.`;
+}
+function renderLink() {
+  const n = linkNumbers();
+  $('#linkBox').hidden = !n;
+  // On the robot PC the exoskeleton is elsewhere: no USB controls here.
+  $('#paneUsb').hidden = S.role === 'robot';
+  if (!n) return;
+  const [tone, word] = gradeLink(n.rtt, n.jitter, n.loss, n.up);
+  const g = $('#linkGrade');
+  g.className = `chip ${tone}`;
+  g.textContent = word;
+  $('#linkTitle').textContent = S.role === 'operator' ? `Robot PC · ${S.link?.robot_host || ''}` : `Operator PC${n.peer ? ` · ${n.peer}` : ''}`;
+  $('#lkRtt').textContent = n.up ? `${Math.round(n.rtt)} ms` : '—';
+  $('#lkJit').textContent = n.up ? `${Math.round(n.jitter)} ms` : '—';
+  $('#lkLoss').textContent = n.up ? `${(+n.loss).toFixed(1)}%` : '—';
+  $('#lkRxK').textContent = S.role === 'operator' ? 'At robot' : 'Receiving';
+  $('#lkRx').textContent = n.rx != null ? fmtHz(n.rx) : '—';
+  const note = $('#linkNote');
+  note.className = `tool-note${tone === 'err' ? ' err' : ''}`;
+  note.textContent = !n.up ? (S.role === 'operator' ? 'No answer from the robot PC.' : 'No exoskeleton data from the operator PC.')
+    : tone === 'err' ? `Teleop is refused above ${LINK_LIMITS.rtt} ms round trip, ${LINK_LIMITS.jitter} ms jitter or ${LINK_LIMITS.loss}% loss.`
+      : 'If data stops, the arms hold after 0.3 s and teleop stops after 1 s. Joint speed is capped at 1.0 rad/s over the link.';
+}
+
 function renderHand(el, hand) {
   const chip = $('[data-role=switch]', el);
   if (!hand) { chip.className = 'chip'; chip.textContent = '—'; $('[data-role=trig]', el).style.transform = 'scaleX(0)'; return; }
@@ -494,6 +554,8 @@ function renderExo() {
   else if (u.status === 'connecting') { usbNote.className = 'note'; usbNote.textContent = `Opening ${u.port}…`; }
   else { usbNote.className = 'note'; usbNote.textContent = 'Reads the exoskeleton directly over USB. No other app is needed.'; }
 
+  renderLink();
+
   // Live hands
   const vacuumMode = (S.tool?.left || 'gripper') === 'vacuum';
   $('#handL .meter-label').textContent = vacuumMode ? 'Trigger → vacuum' : 'Trigger';
@@ -510,7 +572,8 @@ function renderExo() {
   $('#stTarget').textContent = `${e.target.replace(/^ws:\/\//, '')} · ${S.pipeline.ws_listening ? 'up' : 'down'}`;
 
   const sub = $('#exoSub');
-  if (e.forwarding) { sub.className = 'card-sub'; sub.textContent = `Forwarding · ${fmtDur(e.forward_for)}`; }
+  if (e.forwarding && e.stalled) { sub.className = 'card-sub err'; sub.textContent = 'Link stalled — the arms are holding'; }
+  else if (e.forwarding) { sub.className = 'card-sub'; sub.textContent = `Forwarding · ${fmtDur(e.forward_for)}`; }
   else if (e.error) { sub.className = 'card-sub err'; sub.textContent = e.error; }
   else { sub.className = 'card-sub'; sub.textContent = e.streaming ? `Streaming · ${fmtHz(e.rx_hz)}` : 'Not streaming'; }
 }
@@ -652,6 +715,7 @@ const OPTS = [
   { k: 'can_data_bitrate', t: 'num', label: 'Data bitrate (FD)', step: 1 },
   { k: 'gripper_scale', t: 'num', label: 'Gripper scale', step: 0.01 },
   { k: 'ws_port', t: 'num', label: 'Teleop WebSocket port', step: 1 },
+  { k: 'joint_speed', t: 'num', label: 'Max joint speed (rad/s)', hint: 'Capped at 1.0 when operated from another site', step: 0.1 },
   { k: 'invert_left_j6_j7', t: 'bool', label: 'Invert left J6 / J7' },
   { k: 'reverse_left_grip', t: 'bool', label: 'Reverse left gripper' },
 ];
@@ -904,20 +968,112 @@ $('#btnAddCam').addEventListener('click', () => openCameraSheet());
 const addTile = h('button', { class: 'cam-add', onclick: () => openCameraSheet() },
   h('span', { class: 'plus' }, icon('plus')), 'Add a camera', h('small', { text: 'USB, RealSense or a stream URL' }));
 
+// On the operator PC (robot at another site) tiles ask for H.264 and decode it
+// with WebCodecs: ~1 Mbit/s instead of 4–8 per camera. On this PC, JPEG.
+const canH264 = typeof window.VideoDecoder === 'function' && typeof window.EncodedVideoChunk === 'function';
+
 function connectStream(t) {
   if (t.ws) return;
-  const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/camera/${t.id}`);
-  sock.binaryType = 'blob';
-  // Decode off-screen, then draw in one step: the tile never shows a blank or
-  // half-loaded frame (swapping <img> sources flickered). Frames that arrive
-  // while one is decoding are skipped, so a slow screen never lags behind.
+  const h264 = S?.role === 'operator' && canH264 && !t.h264Off;
+  t.mode = h264 ? 'h264' : 'jpeg';
+  const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/camera/${t.id}${h264 ? '?codec=h264' : ''}`);
+  sock.binaryType = h264 ? 'arraybuffer' : 'blob';
   sock.onmessage = (ev) => {
-    t.pending = ev.data;
-    if (!t.decoding) drawFrames(t);
+    t.bytes = (t.bytes || 0) + (ev.data.byteLength ?? ev.data.size ?? ev.data.length ?? 0);
+    if (t.mode === 'jpeg') {
+      // Decode off-screen, then draw in one step: the tile never shows a blank or
+      // half-loaded frame. Frames that arrive while one is decoding are skipped.
+      t.pending = ev.data;
+      if (!t.decoding) drawFrames(t);
+      return;
+    }
+    if (typeof ev.data === 'string') {
+      const m = JSON.parse(ev.data);
+      if (m.type === 'config') { t.encoder = m.encoder; setupDecoder(t, m.codec); }
+      else if (m.type === 'error') { t.h264Off = true; sock.close(); }   // reconnects as JPEG
+      return;
+    }
+    decodeH264(t, ev.data);
   };
-  sock.onclose = () => { if (t.ws === sock) { t.ws = null; if (tiles.has(t.id) && t.wantStream) setTimeout(() => t.wantStream && connectStream(t), 1000); } };
+  sock.onclose = () => {
+    closeDecoder(t);
+    if (t.ws === sock) { t.ws = null; if (tiles.has(t.id) && t.wantStream) setTimeout(() => t.wantStream && connectStream(t), 1000); }
+  };
   t.ws = sock;
 }
+
+// Falls back to JPEG for good (this tile) if the browser can't decode it,
+// e.g. Chromium builds without H.264, or after repeated decoder errors.
+function h264Fallback(t) {
+  t.h264Off = true;
+  closeDecoder(t);
+  t.ws?.close();
+}
+
+async function setupDecoder(t, codec) {
+  closeDecoder(t);
+  t.codec = codec;
+  t.needKey = true;
+  try {
+    const { supported } = await VideoDecoder.isConfigSupported({ codec, optimizeForLatency: true });
+    if (!supported) throw new Error(`${codec} not supported`);
+  } catch {
+    h264Fallback(t);
+    return;
+  }
+  if (!t.ws || t.codec !== codec) return;       // closed or reconfigured meanwhile
+  const dec = new VideoDecoder({
+    output: (frame) => {
+      if (t.canvas.width !== frame.displayWidth || t.canvas.height !== frame.displayHeight) {
+        t.canvas.width = frame.displayWidth;
+        t.canvas.height = frame.displayHeight;
+      }
+      t.ctx.drawImage(frame, 0, 0);
+      frame.close();
+      t.canvas.hidden = false;
+    },
+    error: () => {      // e.g. a corrupt access unit: rebuild and wait for a keyframe
+      if (t.decoder !== dec) return;
+      t.decoder = null;
+      if ((t.decErrors = (t.decErrors || 0) + 1) > 3) { h264Fallback(t); return; }
+      setTimeout(() => t.ws && t.codec && setupDecoder(t, t.codec), 0);
+    },
+  });
+  try {
+    dec.configure({ codec, optimizeForLatency: true });
+  } catch {
+    h264Fallback(t);
+    return;
+  }
+  t.decoder = dec;
+  requestKey(t);      // the keyframe that came with 'config' arrived while we were checking support
+}
+
+function closeDecoder(t) {
+  const d = t.decoder;
+  t.decoder = null;
+  if (d && d.state !== 'closed') { try { d.close(); } catch { /* already closed */ } }
+}
+
+function requestKey(t) {
+  if (t.ws && t.ws.readyState === 1) t.ws.send('key');
+}
+
+function decodeH264(t, buf) {
+  const d = t.decoder;
+  if (!d || d.state !== 'configured') return;
+  const u8 = new Uint8Array(buf);
+  const key = u8[0] === 1;
+  if (t.needKey && !key) return;
+  if (!key && d.decodeQueueSize > 3) { t.needKey = true; requestKey(t); return; }   // screen behind: jump to a fresh keyframe
+  t.needKey = false;
+  d.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Math.round(performance.now() * 1000), data: u8.subarray(1) }));
+}
+
+// Measured bitrate per tile, shown next to fps / size.
+setInterval(() => {
+  for (const t of tiles.values()) { t.kbps = Math.round(((t.bytes || 0) * 8) / 1000); t.bytes = 0; }
+}, 1000);
 async function drawFrames(t) {
   t.decoding = true;
   while (t.pending) {
@@ -991,7 +1147,8 @@ function renderCameras() {
     t.name.textContent = cam.name;
     const live = cam.status === 'live';
     t.dot.className = `dot ${live ? 'ok' : cam.status === 'starting' ? 'busy' : cam.status === 'off' ? '' : 'err'}`;
-    t.meta.textContent = live ? `${Math.round(cam.fps_actual)} fps · ${cam.actual_width}×${cam.actual_height}` : (statusText[cam.status] ?? cam.status);
+    const rate = t.kbps ? ` · ${t.mode === 'h264' ? 'H.264 ' : ''}${t.kbps >= 1000 ? `${(t.kbps / 1000).toFixed(1)} Mbit/s` : `${t.kbps} kbit/s`}` : '';
+    t.meta.textContent = live ? `${Math.round(cam.fps_actual)} fps · ${cam.actual_width}×${cam.actual_height}${S.role === 'operator' ? rate : ''}` : (statusText[cam.status] ?? cam.status);
     t.el.classList.toggle('wide', live && cam.actual_width / Math.max(1, cam.actual_height) > 1.5);
     t.powerBtn.title = cam.enabled ? 'Turn off' : 'Turn on';
     t.powerBtn.style.color = cam.enabled ? '' : '#ff9f95';
@@ -1294,9 +1451,9 @@ function renderModels() {
 let booted = false;
 function initFromConfig() {
   if (!CFG) return;
-  segMode.set(CFG.launch.mode || 'sim', false);
+  segMode.set(CFG.launch?.mode || 'sim', false);
+  if (CFG.launch) buildOptions();        // again on every hello: the robot PC's settings may arrive later
   if (!booted) {
-    buildOptions();
     loadPorts();
     booted = true;
   }

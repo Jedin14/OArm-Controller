@@ -33,6 +33,7 @@ ARGS = {
     "can_fd": ("true", "CAN-FD (true) or classic CAN (false)"),
     "ws_port": ("19191", "port the teleop node listens on for exoskeleton data"),
     "gripper_scale": ("0.05", "exoskeleton trigger (0..1) to gripper metres"),
+    "joint_speed": ("1.8", "bridge slew limit per joint, rad/s"),
     "left_multipliers": ("[1.0,1.0,1.0,1.0,1.0,1.0,1.0]", "per-joint sign/scale, left arm"),
     "right_multipliers": ("[1.0,1.0,1.0,1.0,1.0,1.0,1.0]", "per-joint sign/scale, right arm"),
     "left_gripper_reverse": ("false", "reverse the left gripper input"),
@@ -86,6 +87,7 @@ def setup(context):
     retarget = py_node("exo_retargeting_node", {})
     bridge = py_node("exoskeleton_bridge_node", {
         "gripper_scaling_factor": a["gripper_scale"],
+        "joint_max_delta_per_sec": a["joint_speed"],
         "left_joint_multipliers": a["left_multipliers"],
         "right_joint_multipliers": a["right_multipliers"],
         "left_gripper_reverse": a["left_gripper_reverse"],
